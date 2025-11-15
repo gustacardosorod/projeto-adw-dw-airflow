@@ -1,0 +1,48 @@
+version: '3'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: postgres_dw
+    environment:
+      POSTGRES_PASSWORD: ${_POSTGRES_PASSWORD}
+      POSTGRES_USER: ${_POSTGRES_USER}
+      POSTGRES_DB: ${_POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
+    networks:
+      - airflow_net
+
+  airflow:
+    image: apache/airflow:2.9.1
+    container_name: airflow_dw
+    depends_on:
+      - postgres
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${_POSTGRES_USER}:${_POSTGRES_PASSWORD}@postgres:5432/${_POSTGRES_DB}
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+    ports:
+      - "8080:8080"
+    command: >
+      bash -c "airflow db init &&
+               airflow users create
+                 --username admin
+                 --password admin
+                 --role Admin
+                 --firstname Gustavo
+                 --lastname Rodrigues
+                 --email gustavo@unisales.br &&
+               airflow webserver & airflow scheduler"
+    networks:
+      - airflow_net
+
+networks:
+  airflow_net:
+    driver: bridge
